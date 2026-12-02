@@ -15,30 +15,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract v1.1.0 Android source
         run: unzip -o LowerMainlandHolidayGuide_Android_Source_v1.1.0.zip -d .
-      - name: Fix Android runtime permission handling
+      - name: Fix Kotlin Android permission callback signature
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
           p = Path("app/src/main/java/ca/holidayguide/app/MainActivity.kt")
           s = p.read_text()
-          s = s.replace("import androidx.activity.ComponentActivity", "import androidx.activity.ComponentActivity\nimport androidx.activity.result.contract.ActivityResultContracts")
-          marker = "    private var geoOrigin: String? = null"
-          launcher = """
-              private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-                  val granted = grants.values.any { it }
-                  geoCallback?.invoke(geoOrigin, granted, false)
-                  geoCallback = null
-                  geoOrigin = null
-              }
-          """
-          if "private val permissionLauncher" not in s:
-              s = s.replace(marker, marker + "\n" + launcher, 1)
-          s = s.replace("ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)", "permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))")
-          s = s.replace("ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1001)", "permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))")
-          s, n = re.subn(r"\n\s*override fun onRequestPermissionsResult\([\s\S]*?\n\s*}\n", "\n", s, count=1)
-          if n != 1:
-              raise SystemExit("Could not remove legacy permission callback; refusing unsafe build")
+          old = "permissions: Array<out String>, grantResults: IntArray"
+          new = "permissions: Array<String>, grantResults: IntArray"
+          if old in s:
+              s = s.replace(old, new, 1)
+          elif new not in s:
+              raise SystemExit("Permission callback signature not found")
           p.write_text(s)
           PY
       - uses: actions/setup-java@v4
